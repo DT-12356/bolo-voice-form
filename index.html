@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bolo - Voice Form Filler</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,700&family=Noto+Sans+Bengali:wght@500&family=Noto+Sans+Devanagari:wght@500&family=Noto+Sans+Gujarati:wght@500&family=Noto+Sans+Tamil:wght@500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink:#0d1530; --ink-2:#16214a; --line:#2a3768; --on-dark:#eef1ff; --muted:#9aa6cf;
+    --paper:#fbfaf6; --paper-ink:#1a2036; --paper-muted:#5d6580; --paper-line:#dcd9cf;
+    --amber:#f5a524; --amber-soft:#fde7b8; --ok:#34d399; --danger:#ff6b6b; --warn-ink:#a85a00;
+    --font:"Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --indic:"Noto Sans Devanagari","Noto Sans Tamil","Noto Sans Bengali","Noto Sans Gujarati", var(--font);
+  }
+  html { font-size:100%; }
+  html.present { font-size:118%; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--ink); color:var(--on-dark); font-family:var(--font); line-height:1.5; min-height:100vh; }
+  :focus-visible { outline:3px solid var(--amber); outline-offset:3px; border-radius:6px; }
+  button { font:inherit; cursor:pointer; }
+  .print-only { display:none; }
+
+  .top { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px clamp(16px,3vw,40px); border-bottom:1px solid var(--line); }
+  .brand { display:flex; align-items:baseline; gap:12px; }
+  .brand b { font-size:1.5rem; font-weight:700; letter-spacing:-.01em; }
+  .brand span { color:var(--muted); font-size:.95rem; }
+  .top-actions { display:flex; gap:10px; flex-wrap:wrap; justify-content:flex-end; }
+  .ghost { background:transparent; color:var(--on-dark); border:1px solid var(--line); border-radius:999px; padding:7px 14px; font-size:.9rem; }
+  .ghost:hover { border-color:var(--muted); }
+  .ghost[aria-pressed="true"] { background:var(--ink-2); border-color:var(--amber); }
+  .ghost:disabled { opacity:.45; cursor:not-allowed; }
+
+  .layout { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr); gap:clamp(20px,3vw,48px); padding:clamp(18px,3vw,40px) clamp(16px,3vw,40px) 56px; max-width:1560px; margin:0 auto; }
+  @media (max-width:900px){ .layout { grid-template-columns:1fr; } }
+
+  /* ---------- stage ---------- */
+  .stage h1 { margin:0 0 6px; font-size:clamp(1.9rem,3.6vw,3.1rem); line-height:1.08; font-weight:700; letter-spacing:-.02em; max-width:18ch; }
+  .stage .lede { margin:0 0 22px; color:var(--muted); font-size:1.05rem; max-width:48ch; }
+
+  .say { border-left:4px solid var(--amber); padding:4px 0 4px 20px; margin-bottom:22px; min-height:7rem; }
+  .say-orig { margin:0 0 8px; color:var(--muted); font-family:var(--indic); font-size:1.05rem; line-height:1.4; overflow-wrap:anywhere; }
+  .say-orig:empty { display:none; }
+  .say-text { font-size:clamp(1.45rem,2.6vw,2.2rem); line-height:1.25; font-weight:500; margin:0; transition:opacity .45s ease; overflow-wrap:anywhere; max-height:15rem; overflow:auto; }
+  .say-text.long { font-size:clamp(1.05rem,1.6vw,1.35rem); line-height:1.4; }
+  .say-text.fade { opacity:0; }
+  .say-meta { margin-top:10px; color:var(--muted); font-size:.95rem; min-height:1.4em; }
+  .say-meta strong { color:var(--amber); font-weight:500; }
+  .say-text[lang="hi"], .say-text[lang="mr"] { font-family:"Noto Sans Devanagari", var(--font); }
+  .say-text[lang="ta"] { font-family:"Noto Sans Tamil", var(--font); }
+  .say-text[lang="bn"] { font-family:"Noto Sans Bengali", var(--font); }
+  .say-text[lang="gu"] { font-family:"Noto Sans Gujarati", var(--font); }
+
+  .mic-row { display:flex; align-items:center; gap:22px; margin-bottom:16px; flex-wrap:wrap; }
+  .mic { width:92px; height:92px; border-radius:50%; border:0; background:var(--amber); color:var(--ink); display:grid; place-items:center; flex:none; transition:transform .15s ease, background .2s; }
+  .mic:hover { transform:scale(1.04); }
+  .mic:disabled { opacity:.5; cursor:not-allowed; transform:none; }
+  .mic svg { width:38px; height:38px; }
+  .mic.live { background:var(--danger); color:#fff; animation:ring 1.4s infinite; }
+  @keyframes ring { 0%{box-shadow:0 0 0 0 rgba(255,107,107,.55);} 100%{box-shadow:0 0 0 26px rgba(255,107,107,0);} }
+  .mic-side { flex:1; min-width:220px; }
+  #wave { width:100%; height:56px; display:block; }
+  #status { margin-top:6px; color:var(--muted); font-size:.95rem; }
+  #status.err { color:var(--danger); }
+  .hint { color:var(--muted); font-size:.85rem; margin-top:2px; }
+  kbd { font:inherit; font-size:.8rem; border:1px solid var(--line); border-radius:5px; padding:1px 6px; background:var(--ink-2); }
+
+  .langs { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 22px; padding:0; list-style:none; }
+  .langs li { font-size:.82rem; padding:3px 10px; border-radius:999px; border:1px solid var(--line); color:var(--muted); transition:all .3s; }
+  .langs li.heard { color:var(--ink); background:var(--amber); border-color:var(--amber); font-weight:500; }
+
+  .steps { list-style:none; margin:0 0 22px; padding:0; border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  .step { display:grid; grid-template-columns:28px 1fr auto; gap:14px; align-items:center; padding:12px 18px; background:var(--ink-2); }
+  .step + .step { border-top:1px solid var(--line); }
+  .dot { width:14px; height:14px; border-radius:50%; border:2px solid var(--line); margin-left:5px; }
+  .step.active .dot { border-color:var(--amber); background:var(--amber); animation:blink 1s infinite; }
+  .step.done .dot { border-color:var(--ok); background:var(--ok); }
+  .step.fail .dot { border-color:var(--danger); background:var(--danger); }
+  @keyframes blink { 50%{ opacity:.35; } }
+  .step .name { font-weight:500; }
+  .step .sub { color:var(--muted); font-size:.85rem; }
+  .step .time { color:var(--muted); font-size:.9rem; font-variant-numeric:tabular-nums; }
+  .step.active .name { color:var(--amber); }
+
+  details.tr { border:1px solid var(--line); border-radius:14px; padding:12px 16px; background:var(--ink-2); }
+  details.tr summary { cursor:pointer; color:var(--muted); }
+  details.tr textarea { width:100%; margin-top:10px; min-height:84px; resize:vertical; background:var(--ink); color:var(--on-dark); border:1px solid var(--line); border-radius:10px; padding:10px; font:inherit; }
+  .row { display:flex; gap:10px; margin-top:10px; flex-wrap:wrap; }
+
+  /* ---------- form paper ---------- */
+  .paper { background:var(--paper); color:var(--paper-ink); border-radius:18px; padding:clamp(18px,2.4vw,30px); align-self:start; box-shadow:0 30px 60px -30px rgba(0,0,0,.6); }
+  .tplbar { display:flex; align-items:center; gap:10px; margin-bottom:14px; }
+  .tplbar label { font-size:.85rem; color:var(--paper-muted); }
+  .tplbar select { font:inherit; font-weight:500; border:1.5px solid var(--paper-line); border-radius:999px; padding:6px 12px; background:#fff; color:var(--paper-ink); }
+  .paper-head { display:flex; justify-content:space-between; align-items:flex-end; gap:14px; margin-bottom:6px; }
+  .paper h2 { margin:0; font-size:1.45rem; letter-spacing:-.01em; }
+  .count { font-size:.95rem; color:var(--paper-muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .count b { color:var(--paper-ink); font-size:1.25rem; }
+  .bar { height:6px; background:var(--paper-line); border-radius:99px; overflow:hidden; margin:10px 0 14px; }
+  .bar i { display:block; height:100%; width:0; background:var(--ok); transition:width .5s ease; }
+  .review { background:#fff4e0; border:1px solid #f1cf8f; color:var(--warn-ink); border-radius:10px; padding:9px 12px; font-size:.9rem; margin-bottom:14px; }
+  .review b { font-weight:700; }
+  .review ul { margin:4px 0 0; padding-left:18px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:14px 16px; }
+  .grid .full { grid-column:1/-1; }
+  @media (max-width:560px){ .grid{ grid-template-columns:1fr; } }
+  .field { position:relative; }
+  .field label { display:block; font-size:.85rem; font-weight:500; color:var(--paper-muted); margin-bottom:4px; }
+  .field input, .field select, .field textarea { width:100%; font:inherit; font-size:1.02rem; color:var(--paper-ink); background:#fff; border:1.5px solid var(--paper-line); border-radius:10px; padding:10px 12px; transition:border-color .2s, background .2s; }
+  .field textarea { min-height:68px; resize:vertical; }
+  .field input:focus, .field select:focus, .field textarea:focus { outline:none; border-color:var(--amber); box-shadow:0 0 0 3px var(--amber-soft); }
+  .field.filled input, .field.filled select, .field.filled textarea { border-color:#9ee3c6; }
+  .field.warn input, .field.warn select, .field.warn textarea { border-color:#e8a33d; background:#fffaf0; }
+  .field .tick { position:absolute; right:10px; top:31px; width:18px; height:18px; border-radius:50%; background:var(--ok); color:#fff; display:none; place-items:center; font-size:.7rem; pointer-events:none; }
+  .field.filled .tick { display:grid; }
+  .field.warn .tick { background:#e8a33d; }
+  .field.has-icon .tick { right:38px; }
+  .field .msg { display:none; font-size:.8rem; color:var(--warn-ink); margin-top:3px; }
+  .field.warn .msg { display:block; }
+  .field .tag { position:absolute; right:0; top:0; font-size:.72rem; background:var(--amber); color:var(--ink); border-radius:999px; padding:1px 8px; display:none; font-weight:500; }
+  .field.updated .tag { display:block; }
+  .field.flash input, .field.flash select, .field.flash textarea { animation:fl 1.5s ease-out; }
+  @keyframes fl { 0%{ background:var(--amber-soft); } 100%{ background:#fff; } }
+
+  .actions { display:flex; gap:10px; margin-top:20px; flex-wrap:wrap; }
+  .btn { border-radius:10px; padding:10px 16px; border:1.5px solid var(--paper-line); background:#fff; color:var(--paper-ink); font-weight:500; display:inline-flex; align-items:center; gap:8px; }
+  .btn.primary { background:var(--ink); border-color:var(--ink); color:#fff; }
+  .btn.speak { background:var(--amber-soft); border-color:#f1cf8f; }
+  .btn:hover:not(:disabled) { filter:brightness(.97); }
+  .btn:disabled { opacity:.5; cursor:not-allowed; }
+  .btn svg { width:18px; height:18px; }
+  .exports { display:flex; gap:16px; align-items:center; flex-wrap:wrap; margin-top:14px; font-size:.9rem; color:var(--paper-muted); }
+  .exports button { background:none; border:0; color:var(--paper-ink); text-decoration:underline; padding:0; font-size:.9rem; }
+  .exports label { display:inline-flex; gap:6px; align-items:center; margin-left:auto; }
+  .readback { display:none; margin-top:16px; padding:12px 14px; border-radius:12px; background:var(--ink); color:var(--on-dark); }
+  .readback.show { display:block; }
+  .readback small { color:var(--muted); display:block; margin-bottom:4px; }
+  .readback p { margin:0; font-family:var(--indic); font-size:1.02rem; line-height:1.45; }
+  #out { display:none; margin-top:16px; background:var(--ink); color:#cfe0ff; border-radius:12px; padding:14px 16px; font-size:.9rem; overflow:auto; }
+  #out .ok { color:var(--ok); font-family:var(--font); font-weight:500; display:block; margin-bottom:6px; }
+  footer { text-align:center; color:var(--muted); font-size:.85rem; padding:0 16px 30px; }
+  @media (max-width:600px){ .brand span { display:none; } }
+  @media (prefers-reduced-motion:reduce){ *,*::before,*::after{ animation:none!important; transition:none!important; } }
+
+  @media print {
+    body { background:#fff; color:#000; }
+    .top,.stage,footer,.actions,.tplbar,.exports,.readback,.review,#out { display:none!important; }
+    .layout { display:block; padding:0; }
+    .paper { box-shadow:none; padding:0; background:#fff; }
+    .print-only { display:block; margin-bottom:14px; color:#555; font-size:.9rem; }
+    .tick,.msg,.tag,.bar { display:none!important; }
+    .field input,.field select,.field textarea,.field.filled input,.field.filled select,.field.filled textarea,.field.warn input,.field.warn select,.field.warn textarea { border:1px solid #999; background:#fff; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><b>Bolo</b><span>Speak in any language. The form fills in English.</span></div>
+  <div class="top-actions">
+    <button class="ghost" id="demoBtn" title="Works without internet or microphone">Offline demo</button>
+    <button class="ghost" id="fsBtn">Fullscreen</button>
+    <button class="ghost" id="presentBtn" aria-pressed="false">Presentation size</button>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="stage" aria-label="Voice input">
+    <h1>Say it in your language.</h1>
+    <p class="lede">Bolo hears you, shows what you said, translates it to English and fills the form. Then it reads the form back in your language.</p>
+
+    <div class="say" aria-live="polite">
+      <p class="say-orig" id="sayOrig"></p>
+      <p class="say-text" id="sayText" lang="hi">मेरा नाम रवि कुमार है</p>
+      <div class="say-meta" id="sayMeta"></div>
+    </div>
+
+    <div class="mic-row">
+      <button class="mic" id="recBtn" aria-label="Start speaking">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
+      <div class="mic-side">
+        <canvas id="wave" width="640" height="56" aria-hidden="true"></canvas>
+        <div id="status">Press the mic and speak. Up to 2 minutes.</div>
+        <div class="hint">Shortcut: <kbd>Space</kbd> to start and stop</div>
+      </div>
+    </div>
+
+    <ul class="langs" id="langs" aria-label="Languages heard in this session"></ul>
+
+    <ol class="steps" aria-label="Progress">
+      <li class="step" id="st1"><span class="dot"></span><div><div class="name">Listen</div><div class="sub">Your voice, recorded in the browser</div></div><span class="time"></span></li>
+      <li class="step" id="st2"><span class="dot"></span><div><div class="name">Understand your language</div><div class="sub">Sarvam Saaras: what you said, and the English</div></div><span class="time"></span></li>
+      <li class="step" id="st3"><span class="dot"></span><div><div class="name">Fill the form</div><div class="sub">Sarvam-105B picks out each detail</div></div><span class="time"></span></li>
+      <li class="step" id="st4"><span class="dot"></span><div><div class="name">Read it back</div><div class="sub">Sarvam Mayura and Bulbul speak it in your language</div></div><span class="time"></span></li>
+    </ol>
+
+    <details class="tr">
+      <summary>Edit the transcript</summary>
+      <textarea id="transcript" placeholder="Your speech appears here in English…"></textarea>
+      <div class="row">
+        <button class="ghost" id="refillBtn">Fill form again</button>
+        <button class="ghost" id="clearTranscriptBtn">Clear transcript</button>
+      </div>
+    </details>
+  </section>
+
+  <form class="paper" id="theForm" autocomplete="off">
+    <div class="tplbar"><label for="tplSel">Form</label><select id="tplSel"></select></div>
+    <div class="print-only" id="printTitle"></div>
+    <div class="paper-head">
+      <h2 id="formTitle">Registration form</h2>
+      <div class="count"><b id="cnt">0</b> of <span id="tot">0</span> filled</div>
+    </div>
+    <div class="bar"><i id="barFill"></i></div>
+    <div class="review" id="review" hidden></div>
+    <div class="grid" id="fieldsGrid"></div>
+
+    <div class="actions">
+      <button type="submit" class="btn primary">Submit form</button>
+      <button type="button" class="btn speak" id="readBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+        Read it back
+      </button>
+      <button type="button" class="btn" id="undoBtn" disabled>Undo last fill</button>
+      <button type="button" class="btn" id="resetBtn">Start over</button>
+    </div>
+    <div class="exports">
+      <button type="button" id="pdfBtn">Save as PDF</button>
+      <button type="button" id="jsonBtn">Download JSON</button>
+      <button type="button" id="copyBtn">Copy JSON</button>
+      <label><input type="checkbox" id="autoRead" checked> Read back automatically</label>
+    </div>
+    <div class="readback" id="readback" aria-live="polite"><small id="rbLang"></small><p id="rbText"></p></div>
+    <pre id="out"></pre>
+  </form>
+</main>
+<footer>Powered by Sarvam AI: Saaras, Sarvam-105B, Mayura and Bulbul</footer>
+
+<script>
+// =====================  EDIT HERE: forms  =====================
+// type: text | email | tel | date | number | select | textarea      check: phone | email | pin | dob | age
+const FORMS = {
+  techfest: { name: "Techfest AI workshop registration", fields: [
+    { key:"full_name", label:"Full name", type:"text", hint:"Person's full name written in English letters" },
+    { key:"email", label:"Email", type:"email", check:"email", full:true, hint:"Lowercase, spoken 'at' = @, 'dot' = ." },
+    { key:"phone", label:"Phone number", type:"tel", check:"phone", hint:"10 digits" },
+    { key:"college", label:"College", type:"text", hint:"College or university name" },
+    { key:"branch", label:"Branch", type:"text", hint:"Branch or department" },
+    { key:"year", label:"Year of study", type:"select", options:["1st year","2nd year","3rd year","4th year","Postgraduate","Other"], hint:"One of the options" },
+    { key:"city", label:"City", type:"text", hint:"English spelling" },
+    { key:"interest", label:"What do you want to build or learn?", type:"textarea", hint:"Short summary of the interest, in English" },
+  ]},
+  admission: { name: "College admission form", fields: [
+    { key:"full_name", label:"Full name", type:"text", hint:"Written in English letters" },
+    { key:"date_of_birth", label:"Date of birth", type:"date", check:"dob", hint:"Format YYYY-MM-DD" },
+    { key:"gender", label:"Gender", type:"select", options:["Male","Female","Other"], hint:"One of the options" },
+    { key:"phone", label:"Phone number", type:"tel", check:"phone", hint:"10 digits" },
+    { key:"email", label:"Email", type:"email", check:"email", full:true, hint:"Lowercase, spoken 'at' = @, 'dot' = ." },
+    { key:"address", label:"Address", type:"textarea", hint:"Street, house, area in English letters" },
+    { key:"city", label:"City", type:"text", hint:"English spelling" },
+    { key:"state", label:"State", type:"text", hint:"English spelling" },
+    { key:"pincode", label:"PIN code", type:"text", check:"pin", hint:"6 digits" },
+    { key:"course", label:"Course applied for", type:"text", hint:"" },
+  ]},
+  clinic: { name: "Clinic visit form", fields: [
+    { key:"full_name", label:"Patient name", type:"text", hint:"Written in English letters" },
+    { key:"age", label:"Age", type:"number", check:"age", hint:"Number of years" },
+    { key:"gender", label:"Gender", type:"select", options:["Male","Female","Other"], hint:"One of the options" },
+    { key:"phone", label:"Phone number", type:"tel", check:"phone", hint:"10 digits" },
+    { key:"symptoms", label:"Problem or symptoms", type:"textarea", hint:"Short summary in English" },
+    { key:"duration", label:"Since when", type:"text", hint:"How long the problem has lasted" },
+    { key:"city", label:"City", type:"text", hint:"English spelling" },
+  ]},
+  job: { name: "Job application", fields: [
+    { key:"full_name", label:"Full name", type:"text", hint:"Written in English letters" },
+    { key:"email", label:"Email", type:"email", check:"email", hint:"Lowercase, spoken 'at' = @, 'dot' = ." },
+    { key:"phone", label:"Phone number", type:"tel", check:"phone", hint:"10 digits" },
+    { key:"role", label:"Role applying for", type:"text", hint:"" },
+    { key:"experience", label:"Years of experience", type:"number", hint:"A number" },
+    { key:"skills", label:"Key skills", type:"textarea", hint:"Comma-separated list in English" },
+    { key:"city", label:"City", type:"text", hint:"English spelling" },
+    { key:"notice", label:"Notice period", type:"text", hint:"For example '30 days'" },
+  ]},
+};
+const DEFAULT_FORM = "techfest";
+const CHAT_MODEL = "sarvam-105b";
+const TTS_MODEL = "bulbul:v3", TTS_SPEAKER = "shubh";
+const MAX_SECONDS = 120;    // total recording length
+const CHUNK_SECONDS = 28;   // Sarvam REST speech API accepts <= 30 s per request
+const TARGET_RATE = 16000;
+// ==============================================================
+
+const LANGS = { "hi-IN":"Hindi","bn-IN":"Bengali","ta-IN":"Tamil","te-IN":"Telugu","gu-IN":"Gujarati","kn-IN":"Kannada",
+  "ml-IN":"Malayalam","mr-IN":"Marathi","pa-IN":"Punjabi","od-IN":"Odia","en-IN":"English" };
+const IDLE_PHRASES = [
+  { lang:"hi", text:"मेरा नाम रवि कुमार है" }, { lang:"ta", text:"என் பெயர் ரவி குமார்" },
+  { lang:"bn", text:"আমার নাম রবি কুমার" }, { lang:"gu", text:"મારું નામ રવિ કુમાર છે" },
+  { lang:"mr", text:"माझे नाव रवि कुमार आहे" }, { lang:"en", text:"My name is Ravi Kumar" },
+];
+const CHECKS = {
+  phone: (v) => { let d = v.replace(/\D/g, ""); if (d.length === 12 && d.startsWith("91")) d = d.slice(2); return d.length === 10 ? "" : `Phone numbers have 10 digits, this has ${d.length}`; },
+  email: (v) => /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(v) ? "" : "This email looks incomplete",
+  pin:   (v) => /^\d{6}$/.test(v) ? "" : "PIN codes have 6 digits",
+  dob:   (v) => { const y = +v.slice(0, 4); return y >= 1940 && y <= new Date().getFullYear() - 5 ? "" : "Check the year"; },
+  age:   (v) => (+v > 0 && +v < 120) ? "" : "Check the age",
+};
+
+const $ = (id) => document.getElementById(id);
+const recBtn = $("recBtn"), statusEl = $("status"), transcriptEl = $("transcript");
+const sayText = $("sayText"), sayMeta = $("sayMeta"), sayOrig = $("sayOrig");
+let FIELDS = [], formId = DEFAULT_FORM;
+let mediaRecorder = null, chunks = [], stream = null, timer = null, startedAt = 0;
+let analyser = null, audioCtx = null, raf = 0, idleTimer = null, idleIdx = 0, busy = false;
+let origText = "", heardLang = "", snapshot = null, currentAudio = null;
+const heardSet = new Set();
+
+// ---------- forms ----------
+Object.entries(FORMS).forEach(([id, f]) => $("tplSel").add(new Option(f.name, id)));
+$("langs").innerHTML = Object.values(LANGS).map((n) => `<li data-n="${n}">${n}</li>`).join("");
+
+function buildForm(id) {
+  formId = id; FIELDS = FORMS[id].fields;
+  $("tplSel").value = id;
+  $("formTitle").textContent = FORMS[id].name;
+  $("tot").textContent = FIELDS.length;
+  const grid = $("fieldsGrid"); grid.innerHTML = "";
+  FIELDS.forEach((f) => {
+    const wrap = document.createElement("div");
+    wrap.className = "field" + (f.type === "textarea" || f.full ? " full" : "") + (f.type === "date" || f.type === "select" ? " has-icon" : "");
+    wrap.id = "wrap_" + f.key;
+    const lab = document.createElement("label"); lab.htmlFor = f.key; lab.textContent = f.label;
+    let el;
+    if (f.type === "select") { el = document.createElement("select"); el.add(new Option("Select…", "")); f.options.forEach((o) => el.add(new Option(o, o))); }
+    else if (f.type === "textarea") el = document.createElement("textarea");
+    else { el = document.createElement("input"); el.type = f.type; if (f.type === "number") el.min = 0; }
+    el.id = f.key; el.name = f.key;
+    el.addEventListener("input", () => { wrap.classList.remove("updated"); updateProgress(); });
+    const tick = document.createElement("span"); tick.className = "tick"; tick.textContent = "✓";
+    const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = "Updated";
+    const msg = document.createElement("div"); msg.className = "msg";
+    wrap.append(lab, el, tick, tag, msg); grid.append(wrap);
+  });
+  snapshot = null; $("undoBtn").disabled = true;
+  updateProgress();
+}
+
+function updateProgress() {
+  let n = 0; const issues = [];
+  FIELDS.forEach((f) => {
+    const v = $(f.key).value, w = $("wrap_" + f.key);
+    w.classList.toggle("filled", !!v);
+    let m = "";
+    if (v) { n++; if (f.check) m = CHECKS[f.check](v); }
+    w.classList.toggle("warn", !!m);
+    w.querySelector(".msg").textContent = m;
+    if (m) issues.push(`${f.label}: ${m}`);
+  });
+  $("cnt").textContent = n;
+  $("barFill").style.width = (n / FIELDS.length * 100) + "%";
+  const rv = $("review");
+  if (issues.length) { rv.hidden = false; rv.innerHTML = `<b>${issues.length} to check</b><ul>${issues.map((i) => `<li>${i.replace(/</g, "&lt;")}</li>`).join("")}</ul>`; }
+  else rv.hidden = true;
+}
+
+// ---------- hero text ----------
+function showIdle() {
+  clearInterval(idleTimer);
+  const set = (p) => { sayText.lang = p.lang; sayText.textContent = p.text; };
+  sayText.classList.remove("long"); sayOrig.textContent = ""; set(IDLE_PHRASES[0]); sayMeta.textContent = "";
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  idleTimer = setInterval(() => {
+    sayText.classList.add("fade");
+    setTimeout(() => { idleIdx = (idleIdx + 1) % IDLE_PHRASES.length; set(IDLE_PHRASES[idleIdx]); sayText.classList.remove("fade"); }, 450);
+  }, 2800);
+}
+function showSay(text, metaHtml, orig) {
+  clearInterval(idleTimer);
+  sayText.classList.remove("fade"); sayText.lang = "en"; sayText.textContent = text;
+  sayText.classList.toggle("long", text.length > 170);
+  sayOrig.textContent = orig || ""; sayMeta.innerHTML = metaHtml || "";
+}
+function setStatus(msg, isErr = false) { statusEl.textContent = msg; statusEl.className = isErr ? "err" : ""; }
+function setStep(n, state, time) { const el = $("st" + n); el.className = "step" + (state ? " " + state : ""); el.querySelector(".time").textContent = time || ""; }
+function resetSteps() { [1, 2, 3, 4].forEach((i) => setStep(i, "", "")); }
+const secs = (t0) => ((performance.now() - t0) / 1000).toFixed(1) + " s";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function apiError(j, fallback) {
+  if (!j) return fallback;
+  if (typeof j.error === "string") return j.error;
+  return (j.error && j.error.message) || j.message || fallback;
+}
+function markHeard(code) {
+  const name = LANGS[code]; if (!name) return;
+  heardSet.add(name);
+  document.querySelectorAll("#langs li").forEach((li) => li.classList.toggle("heard", heardSet.has(li.dataset.n)));
+}
+
+// ---------- audio ----------
+async function blobToPcm(blob) {
+  const buf = await blob.arrayBuffer();
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const decoded = await ctx.decodeAudioData(buf); ctx.close();
+  const off = new OfflineAudioContext(1, Math.ceil(decoded.duration * TARGET_RATE), TARGET_RATE);
+  const src = off.createBufferSource(); src.buffer = decoded; src.connect(off.destination); src.start();
+  return (await off.startRendering()).getChannelData(0);
+}
+function splitPcm(pcm) {
+  const size = CHUNK_SECONDS * TARGET_RATE, out = [];
+  for (let i = 0; i < pcm.length; i += size) out.push(pcm.subarray(i, i + size));
+  if (out.length > 1 && out[out.length - 1].length < TARGET_RATE) { // merge a tail shorter than 1 s
+    const tail = out.pop(), last = out.pop(), m = new Float32Array(last.length + tail.length);
+    m.set(last); m.set(tail, last.length); out.push(m);
+  }
+  return out;
+}
+function encodeWav(samples, rate) {
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const v = new DataView(buffer);
+  const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); v.setUint32(4, 36 + samples.length * 2, true); w(8, "WAVE");
+  w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, "data"); v.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i++) { const s = Math.max(-1, Math.min(1, samples[i])); v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true); }
+  return new Blob([buffer], { type: "audio/wav" });
+}
+async function stt(wav, mode) {
+  const r = await fetch("/api/transcribe?mode=" + mode, { method: "POST", headers: { "Content-Type": "audio/wav" }, body: wav });
+  const j = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(apiError(j, `Speech request failed (${r.status})`));
+  return j || {};
+}
+
+// ---------- live waveform ----------
+const canvas = $("wave"), cctx = canvas.getContext("2d");
+function drawIdleWave() { cctx.clearRect(0, 0, canvas.width, canvas.height); cctx.fillStyle = "#2a3768"; for (let x = 0; x < canvas.width; x += 10) cctx.fillRect(x, canvas.height / 2 - 2, 5, 4); }
+function drawWave() {
+  if (!analyser) return;
+  const data = new Uint8Array(analyser.fftSize); analyser.getByteTimeDomainData(data);
+  cctx.clearRect(0, 0, canvas.width, canvas.height); cctx.fillStyle = "#f5a524";
+  const bars = 64, step = Math.floor(data.length / bars);
+  for (let i = 0; i < bars; i++) {
+    let peak = 0; for (let j = 0; j < step; j++) peak = Math.max(peak, Math.abs(data[i * step + j] - 128));
+    const h = Math.max(4, (peak / 128) * canvas.height * 1.6); cctx.fillRect(i * 10, (canvas.height - h) / 2, 5, h);
+  }
+  raf = requestAnimationFrame(drawWave);
+}
+drawIdleWave();
+
+// ---------- recording ----------
+async function startRecording() {
+  if (busy) return;
+  stopSpeaking();
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { setStatus("Microphone blocked. Allow it in the address bar, then try again.", true); return; }
+  chunks = [];
+  mediaRecorder = new MediaRecorder(stream);
+  mediaRecorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  mediaRecorder.onstop = handleRecordingDone;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  analyser = audioCtx.createAnalyser(); analyser.fftSize = 1024;
+  audioCtx.createMediaStreamSource(stream).connect(analyser); drawWave();
+  mediaRecorder.start(); startedAt = performance.now();
+  resetSteps(); setStep(1, "active", "");
+  showSay("Listening…", "Speak in any language");
+  recBtn.classList.add("live"); recBtn.setAttribute("aria-label", "Stop recording");
+  timer = setInterval(() => {
+    const s = (performance.now() - startedAt) / 1000;
+    setStatus(`Recording ${s.toFixed(0)} s. Press again to stop.`);
+    if (s >= MAX_SECONDS) stopRecording();
+  }, 250);
+}
+function stopRecording() {
+  clearInterval(timer);
+  if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
+  stream && stream.getTracks().forEach((t) => t.stop());
+  cancelAnimationFrame(raf); analyser = null; audioCtx && audioCtx.close(); drawIdleWave();
+  recBtn.classList.remove("live"); recBtn.setAttribute("aria-label", "Start speaking");
+}
+
+async function handleRecordingDone() {
+  busy = true; recBtn.disabled = true;
+  const tStop = performance.now(), heard = ((tStop - startedAt) / 1000).toFixed(1);
+  try {
+    setStep(1, "done", heard + " s"); setStatus("Preparing audio…");
+    const parts = splitPcm(await blobToPcm(new Blob(chunks, { type: mediaRecorder.mimeType })));
+
+    setStep(2, "active", ""); setStatus(parts.length > 1 ? `Understanding your speech (${parts.length} parts)…` : "Understanding your speech…");
+    showSay("Understanding…", "Sarvam Saaras is working on it");
+    const t0 = performance.now();
+    const res = await Promise.all(parts.map(async (p) => {
+      const wav = encodeWav(p, TARGET_RATE);
+      const [en, orig] = await Promise.all([stt(wav, "translate"), stt(wav, "transcribe").catch(() => null)]);
+      return { en, orig };
+    }));
+    const english = res.map((r) => (r.en.transcript || "").trim()).filter(Boolean).join(" ");
+    const original = res.map((r) => ((r.orig && r.orig.transcript) || "").trim()).filter(Boolean).join(" ");
+    if (!english) { setStep(2, "fail", ""); throw new Error("Nothing was heard. Move closer to the mic and try again."); }
+    setStep(2, "done", secs(t0));
+
+    const code = (res.find((r) => r.en.language_code) || { en: {} }).en.language_code || "";
+    if (code) { heardLang = code; markHeard(code); }
+    transcriptEl.value = (transcriptEl.value ? transcriptEl.value.trim() + " " : "") + english;
+    origText = (origText ? origText + " " : "") + original;
+    const lang = LANGS[code] || code;
+    const isEnglish = code.startsWith("en");
+    showSay(english, lang ? `Heard <strong>${lang}</strong>${isEnglish ? "" : ", shown in English"}` : "", isEnglish ? "" : original);
+
+    const t1 = performance.now();
+    const n = await fillFromTranscript();
+    sayMeta.innerHTML = `Heard <strong>${lang || "your voice"}</strong> for ${heard} s. Filled ${n} field${n === 1 ? "" : "s"} in ${secs(tStop)}.`;
+    if ($("autoRead").checked && n > 0) await readBack(true);
+  } catch (e) {
+    setStatus(e.message, true); showSay("Something went wrong", e.message);
+  } finally { busy = false; recBtn.disabled = false; }
+}
+
+// ---------- form filling ----------
+function currentValues() { const o = {}; FIELDS.forEach((f) => { if ($(f.key).value) o[f.key] = $(f.key).value; }); return o; }
+function buildMessages(transcript, original, current) {
+  const spec = FIELDS.map((f) => `- "${f.key}" (${f.type}${f.options ? ", options: " + f.options.join(" | ") : ""}): ${f.label}. ${f.hint || ""}`).join("\n");
+  const system =
+    "You fill in a form from what a person said out loud. Return ONLY one JSON object, no explanation, no markdown.\nRules:\n" +
+    "- Use exactly these keys:\n" + spec + "\n" +
+    "- Write everything in English letters (transliterate names and places). For select fields use one of the options exactly.\n" +
+    "- Only fill a value if the person actually said it. Otherwise use null. Never guess or invent.\n" +
+    "- You get an English translation and, when available, the original transcript. The translation can get digits wrong. " +
+    "For phone numbers, PIN codes and other numbers, count the digits from the original transcript (digits may be spoken as words) and prefer it when they disagree.\n" +
+    "- If the person corrects something, use the corrected value.\n" +
+    "- A 'current form values' object is provided; keep those values unless the person changed them.";
+  const user = `Current form values:\n${JSON.stringify(current)}\n\nEnglish translation of everything said:\n${transcript}\n\n` +
+    (original ? `Original transcript (as spoken):\n${original}\n\n` : "") + "JSON:";
+  return [{ role: "system", content: system }, { role: "user", content: user }];
+}
+function parseJsonObject(text) {
+  text = text.replace(/<think>[\s\S]*?<\/think>/g, "").replace(/```(?:json)?/g, "");
+  const a = text.indexOf("{"), b = text.lastIndexOf("}");
+  if (a === -1 || b <= a) throw new Error("The AI reply had no form data. Press 'Fill form again'.");
+  return JSON.parse(text.slice(a, b + 1));
+}
+function normalise(f, val) {
+  if (f.check === "phone") { let d = val.replace(/\D/g, ""); if (d.length === 12 && d.startsWith("91")) d = d.slice(2); return d; }
+  if (f.check === "pin") return val.replace(/\D/g, "");
+  return val;
+}
+async function applyFields(data, delay = 0) {
+  let n = 0;
+  for (const f of FIELDS) {
+    const v = data[f.key];
+    if (v === null || v === undefined || v === "" || v === "null") continue;
+    const el = $(f.key), val = normalise(f, String(v)), before = el.value;
+    if (el.tagName === "SELECT") {
+      const low = val.toLowerCase();
+      const opt = [...el.options].find((o) => o.value && o.value.toLowerCase() === low) ||
+                  [...el.options].find((o) => o.value && (o.value.toLowerCase().includes(low) || low.includes(o.value.toLowerCase())));
+      if (!opt) continue; el.value = opt.value;
+    } else el.value = val;
+    const w = $("wrap_" + f.key);
+    w.classList.toggle("updated", !!before && before !== el.value);
+    w.classList.remove("flash"); void w.offsetWidth; w.classList.add("flash");
+    n++; updateProgress();
+    if (delay) await sleep(delay);
+  }
+  return n;
+}
+async function fillFromTranscript() {
+  const transcript = transcriptEl.value.trim();
+  if (!transcript) { setStatus("The transcript is empty.", true); return 0; }
+  setStep(3, "active", ""); setStatus("Filling the form…");
+  const t0 = performance.now();
+  try {
+    const r = await fetch("/api/chat", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: CHAT_MODEL, messages: buildMessages(transcript, origText.trim(), currentValues()), temperature: 0.1, max_tokens: 4000 }),
+    });
+    const j = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(apiError(j, `Form filling failed (${r.status})`));
+    const data = parseJsonObject((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "");
+    const time = secs(t0);
+    snapshot = currentValues();
+    const n = await applyFields(data, 200);
+    $("undoBtn").disabled = false;
+    setStep(3, "done", time);
+    const bad = FIELDS.filter((f) => f.check && $(f.key).value && CHECKS[f.check]($(f.key).value)).length;
+    setStatus(`Filled ${n} field${n === 1 ? "" : "s"}${bad ? `. ${bad} to check.` : "."} Press the mic to add or correct details.`);
+    return n;
+  } catch (e) { setStep(3, "fail", ""); throw e; }
+}
+
+// ---------- read back in the speaker's language ----------
+function stopSpeaking() { if (currentAudio) { currentAudio.pause(); currentAudio = null; } $("readBtn").disabled = false; }
+function spokenValue(f, v) {
+  if (f.check === "phone" || f.check === "pin") return v.replace(/\D/g, "").split("").join(" ");
+  if (f.check === "email") return v.replace("@", " at ").replace(/\./g, " dot ");
+  return v;
+}
+async function readBack(auto = false) {
+  const vals = currentValues();
+  if (!Object.keys(vals).length) { setStatus("Nothing to read yet. Speak first.", true); return; }
+  const code = LANGS[heardLang] ? heardLang : "en-IN";
+  $("readBtn").disabled = true; setStep(4, "active", "");
+  const t0 = performance.now();
+  try {
+    let text = "Please check. " + FIELDS.filter((f) => vals[f.key]).map((f) => `${f.label}: ${spokenValue(f, vals[f.key])}`).join(". ") + ".";
+    text = text.slice(0, 950);
+    if (!code.startsWith("en")) {
+      setStatus(`Translating the summary to ${LANGS[code]}…`);
+      const tr = await fetch("/api/translate", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ input: text, source_language_code: "en-IN", target_language_code: code, model: "mayura:v1", numerals_format: "international" }) });
+      const tj = await tr.json().catch(() => null);
+      if (!tr.ok) throw new Error(apiError(tj, `Translation failed (${tr.status})`));
+      text = tj.translated_text || text;
+    }
+    setStatus("Speaking…");
+    const sr = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, target_language_code: code, model: TTS_MODEL, speaker: TTS_SPEAKER, speech_sample_rate: 22050 }) });
+    const sj = await sr.json().catch(() => null);
+    if (!sr.ok) throw new Error(apiError(sj, `Voice failed (${sr.status})`));
+    $("rbLang").textContent = `Read back in ${LANGS[code]}`; $("rbText").textContent = text; $("readback").classList.add("show");
+    setStep(4, "done", secs(t0));
+    const audio = new Audio("data:audio/wav;base64," + sj.audios[0]);
+    currentAudio = audio;
+    audio.onended = () => { $("readBtn").disabled = false; setStatus("Done. Press the mic to correct anything."); };
+    try { await audio.play(); }
+    catch (e) { $("readBtn").disabled = false; setStatus("Press 'Read it back' to hear it. The browser blocked autoplay."); }
+  } catch (e) {
+    setStep(4, "fail", ""); $("readBtn").disabled = false;
+    setStatus(auto ? "Form filled, but the read-back failed: " + e.message : e.message, true);
+  }
+}
+
+// ---------- offline demo (no mic, no internet) ----------
+async function runDemo() {
+  if (busy) return; busy = true; recBtn.disabled = true; resetSteps();
+  const en = "My name is Ravi Kumar. My email is ravi at example dot com and my phone number is 9876543210. I study computer science in the third year at IIT Bombay and I live in Mumbai.";
+  const hi = "मेरा नाम रवि कुमार है। मेरा ईमेल ravi at example dot com है और फ़ोन नंबर 9876543210 है। मैं आईआईटी बॉम्बे में तीसरे साल में कंप्यूटर साइंस पढ़ता हूँ और मुंबई में रहता हूँ।";
+  setStep(1, "active", ""); showSay("Listening…", "Demo data, no microphone used"); setStatus("Demo mode: sample data.");
+  await sleep(1200); setStep(1, "done", "9.4 s");
+  setStep(2, "active", ""); showSay("Understanding…", "Demo data"); await sleep(1100); setStep(2, "done", "2.2 s");
+  transcriptEl.value = en; origText = hi; heardLang = "hi-IN"; markHeard("hi-IN");
+  showSay(en, "Heard <strong>Hindi</strong>, shown in English (demo)", hi);
+  setStep(3, "active", ""); await sleep(700);
+  snapshot = currentValues();
+  await applyFields({ full_name:"Ravi Kumar", email:"ravi@example.com", phone:"9876543210", college:"IIT Bombay", branch:"Computer Science", year:"3rd year", city:"Mumbai", interest:"" }, 260);
+  $("undoBtn").disabled = false; setStep(3, "done", "2.1 s"); setStatus("Demo finished. Press 'Start over' to run it again.");
+  busy = false; recBtn.disabled = false;
+}
+
+// ---------- wiring ----------
+recBtn.addEventListener("click", () => { mediaRecorder && mediaRecorder.state === "recording" ? stopRecording() : startRecording(); });
+$("refillBtn").addEventListener("click", () => { resetSteps(); fillFromTranscript().catch((e) => setStatus(e.message, true)); });
+$("clearTranscriptBtn").addEventListener("click", () => { transcriptEl.value = ""; origText = ""; setStatus("Transcript cleared."); });
+$("readBtn").addEventListener("click", () => readBack(false));
+$("undoBtn").addEventListener("click", () => {
+  if (!snapshot) return;
+  FIELDS.forEach((f) => { $(f.key).value = snapshot[f.key] || ""; $("wrap_" + f.key).classList.remove("updated"); });
+  snapshot = null; $("undoBtn").disabled = true; updateProgress(); setStatus("Last fill undone.");
+});
+$("resetBtn").addEventListener("click", () => {
+  stopSpeaking(); buildForm(formId); transcriptEl.value = ""; origText = ""; heardLang = "";
+  $("out").style.display = "none"; $("readback").classList.remove("show"); resetSteps(); showIdle();
+  setStatus("Press the mic and speak. Up to 2 minutes.");
+});
+$("tplSel").addEventListener("change", async (e) => {
+  const had = transcriptEl.value.trim();
+  stopSpeaking(); buildForm(e.target.value); $("out").style.display = "none"; $("readback").classList.remove("show");
+  if (had && !busy) { busy = true; recBtn.disabled = true; resetSteps(); setStep(1, "done", ""); setStep(2, "done", ""); try { await fillFromTranscript(); } catch (err) { setStatus(err.message, true); } finally { busy = false; recBtn.disabled = false; } }
+});
+$("demoBtn").addEventListener("click", runDemo);
+$("presentBtn").addEventListener("click", (e) => { const on = document.documentElement.classList.toggle("present"); e.currentTarget.setAttribute("aria-pressed", on); });
+$("fsBtn").addEventListener("click", () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); });
+$("theForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const out = $("out");
+  out.innerHTML = '<span class="ok">Form submitted</span>' + JSON.stringify(currentValues(), null, 2).replace(/</g, "&lt;");
+  out.style.display = "block";
+});
+$("pdfBtn").addEventListener("click", () => {
+  $("printTitle").textContent = `${FORMS[formId].name}, filled by voice with Bolo, ${new Date().toLocaleDateString()}`;
+  window.print();
+});
+$("jsonBtn").addEventListener("click", () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ form: FORMS[formId].name, language: LANGS[heardLang] || null, values: currentValues() }, null, 2)], { type: "application/json" }));
+  a.download = formId + "-form.json"; a.click(); URL.revokeObjectURL(a.href);
+});
+$("copyBtn").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(JSON.stringify(currentValues(), null, 2)); setStatus("JSON copied."); } catch (e) { setStatus("Copy was blocked by the browser.", true); }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.code !== "Space") return;
+  if (["INPUT", "TEXTAREA", "SELECT", "BUTTON", "SUMMARY"].includes(e.target.tagName)) return;
+  e.preventDefault(); if (!recBtn.disabled) recBtn.click();
+});
+
+buildForm(DEFAULT_FORM);
+showIdle();
+</script>
+</body>
+</html>
